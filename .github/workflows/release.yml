@@ -1,0 +1,82 @@
+# Compila Burmidoro.exe (archivo único, autocontenido) y lo publica en Releases.
+#
+# Publicar una versión:   git tag v1.0.0  ->  git push origin v1.0.0
+# Probar sin publicar:    Actions -> Release -> Run workflow (deja el .exe como artifact)
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Versión
+        id: ver
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $v = $env:GITHUB_REF_NAME -replace '^v', '' }
+          else { $v = '0.0.0-dev' }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      # Grabaciones de Wikimedia Commons. Si alguna no baja, la app usa las campanas sintetizadas.
+      - name: Bajar grabaciones
+        continue-on-error: true
+        shell: pwsh
+        run: ./tools/fetch-sounds.ps1 -Reintentos 3 -EsperaMin 1
+
+      - name: Compilar
+        shell: pwsh
+        run: >
+          dotnet publish src/Burmidoro -c Release -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:Version=${{ steps.ver.outputs.version }}
+          -o publish
+
+      - name: Checksum
+        shell: pwsh
+        run: |
+          $h = (Get-FileHash publish/Burmidoro.exe -Algorithm SHA256).Hash.ToLower()
+          "$h  Burmidoro.exe" | Out-File -Encoding ascii publish/Burmidoro.exe.sha256
+          Get-Content publish/Burmidoro.exe.sha256
+
+      - name: Guardar artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Burmidoro-${{ steps.ver.outputs.version }}
+          path: |
+            publish/Burmidoro.exe
+            publish/Burmidoro.exe.sha256
+
+      - name: Publicar release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = @"
+          ## Descargar
+
+          Bajá **Burmidoro.exe** (abajo, en *Assets*) y abrilo. Es un único archivo: no necesita instalación ni .NET. Requiere Windows 10 o 11 de 64 bits.
+
+          **Si Windows muestra «Windows protegió tu PC»:** tocá **Más información** y después **Ejecutar de todas formas**. Aparece porque el ejecutable todavía no está firmado digitalmente.
+
+          Tus datos quedan en ``%APPDATA%\Burmidoro``.
+          "@
+          gh release create $env:GITHUB_REF_NAME publish/Burmidoro.exe publish/Burmidoro.exe.sha256 `
+            --title "Burmidoro $env:GITHUB_REF_NAME" --notes $notes --generate-notes

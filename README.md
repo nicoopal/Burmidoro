@@ -30,7 +30,18 @@
 
 ## Instalar
 
-Descargá `Burmidoro.exe` desde [Releases](../../releases) y ejecutalo: es un único archivo, no necesita instalación ni .NET. Si todavía no hay una versión publicada, compilalo como se explica abajo.
+Descargá `Burmidoro.exe` desde [Releases](../../releases/latest) y ejecutalo: es un único archivo, no necesita instalación ni .NET. Requiere Windows 10 o 11 de 64 bits.
+
+Si Windows muestra «Windows protegió tu PC», tocá **Más información** y después **Ejecutar de todas formas**. Aparece porque el ejecutable todavía no está firmado digitalmente.
+
+### Publicar una versión
+
+Cada tag `v*` compila el ejecutable en GitHub Actions y lo sube a Releases ([`.github/workflows/release.yml`](.github/workflows/release.yml)):
+
+```powershell
+git tag v1.0.0
+git push origin v1.0.0
+```
 
 ## Compilar
 
