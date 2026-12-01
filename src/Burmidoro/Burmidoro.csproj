@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Burmidoro</AssemblyName>
+    <RootNamespace>Burmidoro</RootNamespace>
+    <ApplicationIcon>Assets\burmidoro.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>1.0.0</Version>
+    <Product>Burmidoro</Product>
+    <Description>Temporizador Pomodoro de estilo gótico. Ora et labora.</Description>
+    <Copyright>Burmidoro</Copyright>
+    <SatelliteResourceLanguages>es</SatelliteResourceLanguages>
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="NAudio.Vorbis" Version="1.5.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Fonts\*.ttf" />
+    <Resource Include="Assets\burmidoro.ico" />
+    <EmbeddedResource Include="Fonts\CormorantGaramond-SemiBold.ttf" LogicalName="font/CormorantGaramond-SemiBold.ttf" />
+    <EmbeddedResource Include="Assets\Sounds\*.ogg;Assets\Sounds\*.mp3" LogicalName="snd/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets\Chant\*.ogg;Assets\Chant\*.mp3" LogicalName="chant/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>
