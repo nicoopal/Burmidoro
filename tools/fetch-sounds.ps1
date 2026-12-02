@@ -1,7 +1,9 @@
 ﻿# Descarga las grabaciones de campanas y canto gregoriano desde Wikimedia Commons
 # (licencias libres: dominio publico, CC0, CC BY, CC BY-SA) y escribe CREDITS.md.
 # Uso: powershell -NoProfile -ExecutionPolicy Bypass -File tools\fetch-sounds.ps1 [-Reintentos 10]
-param([int]$Reintentos = 10, [int]$EsperaMin = 3)
+#   -PausaSeg  segundos entre descargas (Wikimedia limita los pedidos seguidos)
+#   -Estricto  termina con error si falta alguna grabación (lo usa el build de releases)
+param([int]$Reintentos = 10, [int]$EsperaMin = 3, [int]$PausaSeg = 4, [switch]$Estricto)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -34,6 +36,7 @@ $items = @(
 )
 
 $credits = @()
+$faltan = @()
 foreach ($it in $items) {
     $u = "https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo|videoinfo&iiprop=url|extmetadata&iiextmetadatafilter=LicenseShortName|Artist&viprop=derivatives&titles=" + [uri]::EscapeDataString($it.T)
     $p = (Invoke-RestMethod $u -Headers $h).query.pages.PSObject.Properties.Value | Select-Object -First 1
@@ -54,9 +57,9 @@ foreach ($it in $items) {
                 Start-Sleep -Seconds ($EsperaMin * 60)
             }
         }
-        if (-not $ok) { Write-Host "NO se pudo bajar $($it.K)"; continue }
+        if (-not $ok) { Write-Host "NO se pudo bajar $($it.K)"; $faltan += $it.K; continue }
         Write-Host "OK $($it.K)$ext"
-        Start-Sleep -Seconds 4
+        Start-Sleep -Seconds $PausaSeg
     }
     $credits += [pscustomobject]@{
         File = $it.K + $ext; Title = $it.T.Substring(5); License = $ii.extmetadata.LicenseShortName.value
@@ -83,3 +86,7 @@ $md += ''
 $md += 'Los sonidos de campana sintetizados (campana mayor, carillón, repique, Ángelus sintetizado, etc.) los genera la propia app.'
 [IO.File]::WriteAllText((Join-Path $root 'CREDITS.md'), ($md -join "`r`n"), (New-Object Text.UTF8Encoding $false))
 Write-Host "Listo: $($credits.Count) archivos, CREDITS.md escrito."
+if ($faltan) {
+    Write-Host "Faltan $($faltan.Count): $($faltan -join ', ')"
+    if ($Estricto) { exit 1 }
+}

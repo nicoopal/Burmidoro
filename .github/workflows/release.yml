@@ -1,7 +1,9 @@
 # Compila Burmidoro.exe (archivo único, autocontenido) y lo publica en Releases.
 #
-# Publicar una versión:   git tag v1.0.0  ->  git push origin v1.0.0
-# Probar sin publicar:    Actions -> Release -> Run workflow (deja el .exe como artifact)
+# Publicar una versión:     git tag v1.0.0  ->  git push origin v1.0.0
+# Probar sin publicar:      Actions -> Release -> Run workflow (deja el .exe como artifact)
+# Recompilar una release:   Actions -> Release -> Run workflow, con el tag (ej. v1.0.0);
+#                           compila el código de ese tag y reemplaza el .exe publicado.
 
 name: Release
 
@@ -9,6 +11,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag de una release a recompilar (vacío = solo artifact)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -17,25 +24,39 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
-
       - name: Versión
         id: ver
         shell: pwsh
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          if ($env:GITHUB_REF_TYPE -eq 'tag') { $v = $env:GITHUB_REF_NAME -replace '^v', '' }
-          else { $v = '0.0.0-dev' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $tag = $env:GITHUB_REF_NAME } else { $tag = $env:INPUT_TAG }
+          if ($tag) { $v = $tag -replace '^v', '' } else { $v = '0.0.0-dev' }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
           "version=$v" >> $env:GITHUB_OUTPUT
 
-      # Grabaciones de Wikimedia Commons. Si alguna no baja, la app usa las campanas sintetizadas.
-      - name: Bajar grabaciones
-        continue-on-error: true
+      # El workflow es siempre el de main; el código se toma del tag si hay uno.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.ver.outputs.tag || github.ref }}
+
+      - name: Herramientas de main
+        if: github.event_name == 'workflow_dispatch' && steps.ver.outputs.tag != ''
         shell: pwsh
-        run: ./tools/fetch-sounds.ps1 -Reintentos 3 -EsperaMin 1
+        run: |
+          git fetch --depth 1 origin main
+          git checkout FETCH_HEAD -- tools
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '8.0.x'
+
+      # Grabaciones de Wikimedia Commons. Wikimedia limita los pedidos seguidos (429),
+      # así que se baja despacio; si igual falta alguna, el build falla en vez de
+      # publicar un ejecutable incompleto.
+      - name: Bajar grabaciones
+        shell: pwsh
+        run: ./tools/fetch-sounds.ps1 -Reintentos 8 -EsperaMin 2 -PausaSeg 15 -Estricto
 
       - name: Compilar
         shell: pwsh
@@ -56,7 +77,7 @@ jobs:
           Get-Content publish/Burmidoro.exe.sha256
 
       - name: Guardar artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: Burmidoro-${{ steps.ver.outputs.version }}
           path: |
@@ -64,11 +85,18 @@ jobs:
             publish/Burmidoro.exe.sha256
 
       - name: Publicar release
-        if: github.ref_type == 'tag'
+        if: steps.ver.outputs.tag != ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
         run: |
+          $files = 'publish/Burmidoro.exe', 'publish/Burmidoro.exe.sha256'
+          gh release view $env:TAG --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG @files --clobber --repo $env:GITHUB_REPOSITORY
+            exit $LASTEXITCODE
+          }
           $notes = @"
           ## Descargar
 
@@ -78,5 +106,4 @@ jobs:
 
           Tus datos quedan en ``%APPDATA%\Burmidoro``.
           "@
-          gh release create $env:GITHUB_REF_NAME publish/Burmidoro.exe publish/Burmidoro.exe.sha256 `
-            --title "Burmidoro $env:GITHUB_REF_NAME" --notes $notes --generate-notes
+          gh release create $env:TAG @files --title "Burmidoro $env:TAG" --notes $notes --generate-notes --repo $env:GITHUB_REPOSITORY
